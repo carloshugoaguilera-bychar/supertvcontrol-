@@ -1,4 +1,4 @@
-# Control TV (control remoto universal por IR)
+# Control Universal (control remoto por IR)
 
 App Android que usa el emisor infrarrojo del celular para controlar TVs.
 

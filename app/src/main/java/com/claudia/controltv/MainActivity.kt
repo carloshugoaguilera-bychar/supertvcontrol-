@@ -1,11 +1,11 @@
 package com.claudia.controltv
 
+import androidx.compose.ui.Alignment
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,8 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +67,7 @@ fun AppRoot() {
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val hasIr = remember { IrEngine.hasEmitter(ctx) }
 
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+    ControlTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             when (val s = screen) {
                 is Screen.Home -> HomeScreen(
@@ -168,7 +166,7 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Control TV", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Control Universal", fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
         if (!hasIr) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -306,6 +304,7 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
+    var showConfig by remember { mutableStateOf(false) }
     val p = tv.profile
 
     BackHandler { onBack() }
@@ -315,66 +314,47 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
         msg = if (IrEngine.send(ctx, s)) null else "No se pudo enviar: ¿el celular tiene emisor IR?"
     }
 
+    Column(modifier = Modifier.fillMaxSize()) {
+    RemoteHeader(
+        title = tv.name,
+        subtitle = tv.brand + " · código " + code4(p.n),
+        status = msg,
+        onBack = onBack
+    )
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row {
-            TextButton(onClick = onBack) { Text("← Volver") }
-        }
-        Text(tv.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(
-            tv.brand + " · código " + code4(p.n),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RemoteKey(p, "power", ::press, container = RED, content = Color.White)
             RemoteKey(p, "input", ::press)
             RemoteKey(p, "mute", ::press)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey(p, "vol_up", ::press, repeatOnHold = true)
-            RemoteKey(p, "ch_up", ::press, repeatOnHold = true)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey(p, "vol_dn", ::press, repeatOnHold = true)
-            RemoteKey(p, "ch_dn", ::press, repeatOnHold = true)
-        }
+        Spacer(Modifier.height(4.dp))
+        DPad(p, ::press)
+        Spacer(Modifier.height(4.dp))
 
-        Spacer(Modifier.height(6.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spacer(Modifier.weight(1f))
-            RemoteKey(p, "up", ::press, repeatOnHold = true)
-            Spacer(Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey(p, "left", ::press, repeatOnHold = true)
-            RemoteKey(p, "ok", ::press, container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary)
-            RemoteKey(p, "right", ::press, repeatOnHold = true)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Spacer(Modifier.weight(1f))
-            RemoteKey(p, "down", ::press, repeatOnHold = true)
-            Spacer(Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RemoteKey(p, "back", ::press)
             RemoteKey(p, "home", ::press)
             RemoteKey(p, "menu", ::press)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteKey(p, "exit", ::press)
-            RemoteKey(p, "info", ::press)
-            Spacer(Modifier.weight(1f))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Rocker("Volumen", p, "vol_up", "vol_dn", ::press, Modifier.weight(1f))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row { RemoteKey(p, "info", ::press) }
+                Row { RemoteKey(p, "exit", ::press) }
+            }
+            Rocker("Canal", p, "ch_up", "ch_dn", ::press, Modifier.weight(1f))
         }
 
         TextButton(onClick = { showNumbers = !showNumbers }) {
@@ -425,6 +405,10 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
         }
 
         HorizontalDivider()
+        TextButton(onClick = { showConfig = !showConfig }) {
+            Text(if (showConfig) "Ocultar ajustes del control" else "Faltan botones o no responden")
+        }
+        if (showConfig) {
         Button(
             onClick = {
                 scope.launch {
@@ -457,8 +441,9 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
             Text("Agregar botón a mano")
         }
         info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        msg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
         Spacer(Modifier.height(24.dp))
+    }
     }
 
     if (scanning) {
@@ -487,5 +472,16 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
             },
             onDismiss = { adding = false }
         )
+    }
+}
+
+/** Cabecera fija de las botoneras: el aviso queda a la vista aunque se deslice. */
+@Composable
+fun RemoteHeader(title: String, subtitle: String, status: String?, onBack: () -> Unit) {
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+        TextButton(onClick = onBack) { Text("← Volver") }
+        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(status ?: "", fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
     }
 }

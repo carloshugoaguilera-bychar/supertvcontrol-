@@ -640,53 +640,83 @@ fun AcRemoteScreen(ac: SavedTv, onBack: () -> Unit) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row { TextButton(onClick = onBack) { Text("← Volver") } }
-        Text(ac.name, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(ac.brand + " · código " + code4(ac.profile.n), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Escuchar el pitido", modifier = Modifier.weight(1f))
-            Switch(
-                checked = listen,
-                onCheckedChange = {
-                    if (it && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                        askMic.launch(Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        listen = it
-                    }
-                }
-            )
-        }
-        msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        for (row in ac.profile.buttons.keys.toList().chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (k in row) {
-                    val power = k == "Encender" || k == "Encender/Apagar"
-                    IrKey(
-                        label = k,
-                        enabled = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(64.dp),
-                        container = when {
-                            power -> GREEN
-                            k == "Apagar" -> RED
-                            else -> MaterialTheme.colorScheme.secondaryContainer
-                        },
-                        content = if (power || k == "Apagar") Color.White
-                        else MaterialTheme.colorScheme.onSecondaryContainer,
-                        onPress = { press(k) }
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    val keys = ac.profile.buttons.keys.toList()
+    val powerKeys = keys.filter { it == "Encender" || it == "Apagar" || it == "Encender/Apagar" }
+    val tempKeys = keys.filter { it == "Temp +" || it == "Temp −" }.sortedBy { it != "Temp −" }
+    val fixed = Regex("^(Frío|Calor|Seco|Auto) (\\d{2})°$")
+    val degrees = keys.filter { fixed.matches(it) }.groupBy { it.substringBefore(' ') }
+    val others = keys.filter { it !in powerKeys && it !in tempKeys && !fixed.matches(it) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        RemoteHeader(
+            title = ac.name,
+            subtitle = ac.brand + " · código " + code4(ac.profile.n),
+            status = msg,
+            onBack = onBack
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AcKeys(powerKeys, 2, 72, ::press)
+            AcKeys(tempKeys, 2, 72, ::press)
+            AcKeys(others, 2, 60, ::press)
+            for ((mode, list) in degrees) {
+                Text(mode, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                AcKeys(list.sorted(), 4, 56, ::press) { it.substringAfter(' ') }
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Escuchar el pitido", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = listen,
+                    onCheckedChange = {
+                        if (it && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            askMic.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            listen = it
+                        }
+                    }
+                )
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Filas de botones del aire. Verde enciende y rojo apaga. */
+@Composable
+private fun AcKeys(
+    keys: List<String>,
+    columns: Int,
+    height: Int,
+    press: (String) -> Unit,
+    label: (String) -> String = { it }
+) {
+    for (row in keys.chunked(columns)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (k in row) {
+                val on = k == "Encender" || k == "Encender/Apagar"
+                IrKey(
+                    label = label(k),
+                    enabled = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(height.dp),
+                    container = when {
+                        on -> GREEN
+                        k == "Apagar" -> RED
+                        else -> MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    content = if (on || k == "Apagar") Color.White
+                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                    onPress = { press(k) }
+                )
+            }
+            // completa la fila para que todos midan lo mismo (un boton solo ocupa todo el ancho)
+            if (keys.size > 1) for (i in 0 until (columns - row.size)) Spacer(Modifier.weight(1f))
+        }
     }
 }

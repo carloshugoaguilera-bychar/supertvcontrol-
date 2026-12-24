@@ -1,4 +1,4 @@
-# Control TV (memoria del proyecto)
+# Control Universal (memoria del proyecto)
 
 App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin Android Studio: se compila en GitHub Actions.
 
@@ -10,6 +10,8 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin A
 
 ## Decisiones
 - El numero de codigo es el orden del perfil dentro de su marca; no reordenar (hay TVs guardados).
+- Colores en `Theme.kt`, tomados del icono. Botoneras: cabecera fija, cruz redonda, balancines de volumen y canal.
+- El APK sigue llamandose `ControlTV.apk` y el applicationId no cambia (se actualiza sin desinstalar).
 - Firma fija `app/debug.keystore` y versionCode = numero de compilacion, para actualizar sin desinstalar.
 - APK solo en Releases (tag `apk-latest`), sin upload-artifact.
 - Guardados en SharedPreferences: `tvs` y `acs`.
@@ -18,11 +20,11 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin A
 - No se podia actualizar: cada compilacion firmaba distinto -> firma fija.
 - Simbolos como el de encendido salian como cuadrado en el celular -> usar texto.
 - El TV del usuario (BGH) traia pocos botones -> "Buscar comando de un boton".
+- Al deslizar la pantalla se enviaban senales: `IrKey` envia al soltar (onTap), no al tocar (onPress).
 
 ## Pendiente
 - Cajas de TV. Importar senales capturadas. 
 - Probar en celular real la escucha del pitido.
-- Por confirmar: los botones envian al tocar, tambien al deslizar la pantalla (`IrKey` usa onPress).
 
 ## Convenciones
 - Commits como Carlos Hugo Aguilera. No compilar sin que lo pidan. Pedir confirmacion antes de programar.

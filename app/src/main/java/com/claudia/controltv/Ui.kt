@@ -1,5 +1,32 @@
 package com.claudia.controltv
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -105,7 +132,10 @@ val RED = Color(0xFFC62828)
 
 fun code4(n: Int): String = if (n == 0) "manual" else "%04d".format(n)
 
-/** Boton tactil de la botonera. Con repeat=true repite mientras se mantiene presionado. */
+/**
+ * Boton tactil de la botonera. Envia al soltar el dedo: si se desliza la pantalla no envia nada.
+ * Con repeat=true repite mientras se mantiene presionado.
+ */
 @Composable
 fun IrKey(
     label: String,
@@ -114,44 +144,174 @@ fun IrKey(
     container: Color = MaterialTheme.colorScheme.secondaryContainer,
     content: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     repeatOnHold: Boolean = false,
+    shape: Shape = RoundedCornerShape(16.dp),
+    icon: ImageVector? = null,
     onPress: () -> Unit
 ) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val currentOnPress by rememberUpdatedState(onPress)
+    var pressed by remember { mutableStateOf(false) }
+    // se hunde rapido y vuelve un poco mas lento
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = tween(if (pressed) 90 else 180, easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)),
+        label = "tecla"
+    )
+    val base = when {
+        enabled || container == Color.Transparent -> container
+        else -> container.copy(alpha = 0.35f)
+    }
+    val ink = if (enabled) content else content.copy(alpha = 0.35f)
     Box(
         modifier = modifier
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (enabled) container else container.copy(alpha = 0.35f))
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(base)
+            .background(if (pressed) content.copy(alpha = 0.14f) else Color.Transparent)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick {
+                    if (enabled) currentOnPress()
+                    enabled
+                }
+            }
             .pointerInput(enabled, repeatOnHold) {
+                pressed = false
                 if (!enabled) return@pointerInput
-                detectTapGestures(onPress = {
+                var repeated = false
+                fun send() {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     currentOnPress()
-                    var job: Job? = null
-                    if (repeatOnHold) {
-                        job = scope.launch {
-                            delay(450)
-                            while (true) {
-                                currentOnPress()
-                                delay(160)
+                }
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        repeated = false
+                        var job: Job? = null
+                        if (repeatOnHold) {
+                            job = scope.launch {
+                                delay(450)
+                                repeated = true
+                                send()
+                                while (true) {
+                                    delay(160)
+                                    currentOnPress()
+                                }
                             }
                         }
-                    }
-                    tryAwaitRelease()
-                    job?.cancel()
-                })
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            job?.cancel()
+                            pressed = false
+                        }
+                    },
+                    onTap = { if (!repeated) send() }
+                )
             },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = if (enabled) content else content.copy(alpha = 0.4f),
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        if (icon != null) {
+            Icon(icon, contentDescription = label, tint = ink, modifier = Modifier.size(34.dp))
+        } else {
+            Text(
+                text = label,
+                color = ink,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
+}
+
+/** Cruz de direcciones redonda con OK al centro. */
+@Composable
+fun DPad(profile: Profile, press: (String) -> Unit) {
+    @Composable
+    fun arm(key: String, icon: ImageVector) {
+        IrKey(
+            label = when (key) {
+                "up" -> "Arriba"
+                "down" -> "Abajo"
+                "left" -> "Izquierda"
+                else -> "Derecha"
+            },
+            enabled = profile.buttons.containsKey(key),
+            modifier = Modifier.size(80.dp),
+            container = Color.Transparent,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            repeatOnHold = true,
+            shape = CircleShape,
+            icon = icon,
+            onPress = { press(key) }
         )
+    }
+    Column(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        arm("up", Icons.Filled.KeyboardArrowUp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            arm("left", Icons.AutoMirrored.Filled.KeyboardArrowLeft)
+            IrKey(
+                label = "OK",
+                enabled = profile.buttons.containsKey("ok"),
+                modifier = Modifier.size(80.dp),
+                container = MaterialTheme.colorScheme.primary,
+                content = MaterialTheme.colorScheme.onPrimary,
+                shape = CircleShape,
+                onPress = { press("ok") }
+            )
+            arm("right", Icons.AutoMirrored.Filled.KeyboardArrowRight)
+        }
+        arm("down", Icons.Filled.KeyboardArrowDown)
+    }
+}
+
+/** Balancin vertical (volumen, canal): subir arriba, bajar abajo y el nombre en medio. */
+@Composable
+fun Rocker(
+    title: String,
+    profile: Profile,
+    upKey: String,
+    downKey: String,
+    press: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(36.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        for ((key, sign) in listOf(upKey to "+", "" to title, downKey to "−")) {
+            if (key.isEmpty()) {
+                Text(sign, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                IrKey(
+                    label = sign,
+                    enabled = profile.buttons.containsKey(key),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp),
+                    container = Color.Transparent,
+                    repeatOnHold = true,
+                    shape = RoundedCornerShape(36.dp),
+                    onPress = { press(key) }
+                )
+            }
+        }
     }
 }
 
