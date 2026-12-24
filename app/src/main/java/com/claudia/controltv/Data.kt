@@ -111,7 +111,7 @@ class SavedTv(val id: Long, val name: String, val brand: String, val profile: Pr
     }
 }
 
-/** file = "tvs" para televisores, "acs" para aires. */
+/** file = "tvs" para televisores, "acs" para aires, "boxes" para cajas de TV. */
 class TvStore(ctx: Context, file: String = "tvs") {
     private val sp = ctx.getSharedPreferences(file, Context.MODE_PRIVATE)
 
@@ -180,11 +180,11 @@ object Library {
      * Completa un TV ya guardado: busca en la base los controles de su marca con el mismo encendido
      * y agrega los botones que le faltan. Devuelve null si no se puede (marca no encontrada, RAW, manual).
      */
-    suspend fun complete(ctx: Context, tv: SavedTv): Profile? {
+    suspend fun complete(ctx: Context, tv: SavedTv, dir: String = ""): Profile? {
         val power = tv.profile.buttons["power"] ?: return null
         if (power.proto == "RAW") return null
-        val b = index(ctx, force = true).firstOrNull { norm(it.name) == norm(tv.brand) } ?: return null
-        val data = brand(ctx, b, force = true)
+        val b = index(ctx, force = true, dir = dir).firstOrNull { norm(it.name) == norm(tv.brand) } ?: return null
+        val data = brand(ctx, b, force = true, dir = dir)
         val same = data.profiles
             .filter { it.buttons["power"]?.key == power.key }
             .sortedByDescending { it.buttons.size }

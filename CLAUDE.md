@@ -1,12 +1,13 @@
 # Control Universal (memoria del proyecto)
 
-App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin Android Studio: se compila en GitHub Actions.
+App Android (Kotlin + Compose) de control remoto por IR: TVs, cajas de TV y aires. Repo sin Android Studio: se compila en GitHub Actions.
 
 ## Estructura
 - `app/src/main/java/com/claudia/controltv/`: `IrEngine` (protocolos), `Data` (modelos, descarga, guardados), `Ui` (botones),
   `MainActivity` (inicio y botonera TV), `SearchScreen`, `ScanDialog`, `ManualDialog` (TV), `AcSearch` (aire),
   `BeepAnalyzer` (reconoce el pitido, sin Android) y `BeepDetector` (microfono).
-- `brands/` (TV) y `brands/ac/` (aire): los generan `tools/build_brands.py` y `tools/build_ac.py`.
+- `AcProtocols` (genera Coolix, Midea, Gree y LG; sin Android), `AcPanel` (control completo del aire), `Popular` (orden por ventas).
+- `brands/` (TV), `brands/box/` (cajas) y `brands/ac/` (aire): los generan `tools/build_brands.py` y `tools/build_ac.py`.
 
 ## Decisiones
 - El numero de codigo es el orden del perfil dentro de su marca; no reordenar (hay TVs guardados).
@@ -14,7 +15,8 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin A
 - El APK sigue llamandose `ControlTV.apk` y el applicationId no cambia (se actualiza sin desinstalar).
 - Firma fija `app/debug.keystore` y versionCode = numero de compilacion, para actualizar sin desinstalar.
 - APK solo en Releases (tag `apk-latest`), sin upload-artifact.
-- Guardados en SharedPreferences: `tvs` y `acs`.
+- Guardados en SharedPreferences: `tvs`, `acs`, `boxes` y `acstate` (grados/modo).
+- "Todas las marcas" prueba primero las mas vendidas (`Popular`); los numeros no cambian.
 
 ## Bugs resueltos
 - No se podia actualizar: cada compilacion firmaba distinto -> firma fija.
@@ -23,8 +25,8 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin A
 - Al deslizar la pantalla se enviaban senales: `IrKey` envia al soltar (onTap), no al tocar (onPress).
 
 ## Pendiente
-- Cajas de TV. Importar senales capturadas. 
-- Probar en celular real la escucha del pitido.
+- Importar senales capturadas. 
+- Probar en celular real la escucha del pitido y el control completo del aire.
 
 ## Convenciones
 - Commits como Carlos Hugo Aguilera. No compilar sin que lo pidan. Pedir confirmacion antes de programar.

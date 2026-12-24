@@ -16,6 +16,10 @@ Si tu marca no está, usa **“No está mi marca: probar con todas las marcas”
 
 El **número de código** identifica un perfil completo de una marca (todos sus botones). Los más comunes van primero.
 
+## Cajas de TV
+
+**Agregar caja TV** funciona como el TV, con los códigos de `brands/box/` (carpetas `Cable_Boxes` y `Streaming_Devices`). Solo sirve con cajas que reciben infrarrojo; las de control Bluetooth no responden.
+
 ## Aire acondicionado
 
 **Agregar aire**: elige la marca (o “todas las marcas”) y la app prueba encender y apagar código por código.

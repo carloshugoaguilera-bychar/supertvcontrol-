@@ -86,8 +86,14 @@ fun Modifier.blink(times: Int): Modifier {
 private class Step(val profile: Profile, val key: String)
 
 /** Botones que sirven para buscar: encender y apagar (o el primero de frio si no hay). */
-private fun testKeys(p: Profile): List<String> {
-    val keys = listOf("Encender", "Encender/Apagar", "Apagar").filter { p.buttons.containsKey(it) }
+private fun testKeys(p: Profile, power: Int = 2): List<String> {
+    // power: 0 = el aire esta apagado, 1 = encendido, 2 = no se sabe (se prueban los dos)
+    val wanted = when (power) {
+        0 -> listOf("Encender", "Encender/Apagar")
+        1 -> listOf("Apagar", "Encender/Apagar")
+        else -> listOf("Encender", "Encender/Apagar", "Apagar")
+    }
+    val keys = wanted.filter { p.buttons.containsKey(it) }
     if (keys.isNotEmpty()) return keys
     val cold = p.buttons.keys.firstOrNull { it.startsWith("Frío") }
     return listOfNotNull(cold ?: p.buttons.keys.firstOrNull())
@@ -108,7 +114,9 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
 
     var fromTxt by remember { mutableStateOf("1") }
     var toTxt by remember { mutableStateOf("") }
-    var pauseTxt by remember { mutableStateOf("3000") }
+    var pauseTxt by remember { mutableStateOf("1200") }
+    var airState by remember { mutableStateOf(2) }
+    var allBrands by remember { mutableStateOf(false) }
 
     var auto by remember { mutableStateOf(true) }
     var micOk by remember {
@@ -191,8 +199,8 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
     /** Repite el codigo: solo vale si vuelve a pitar en el mismo tono. */
     suspend fun confirms(step: Step, hz: Int): Boolean {
         status = "Oí un pitido: repito para confirmar…"
-        delay(1500)
-        val again = sendAndListen(step, 3000)
+        delay(800)
+        val again = sendAndListen(step, 2500)
         return again > 0 && abs(again - hz) <= 200
     }
 
@@ -224,7 +232,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                 while (paused) delay(100)
                 val step = steps[index]
                 status = if (auto && micOk) "Escuchando…" else "Mira el aire…"
-                val wait = (pauseTxt.toLongOrNull() ?: 3000L).coerceIn(1000L, 10000L)
+                val wait = (pauseTxt.toLongOrNull() ?: 1200L).coerceIn(700L, 10000L)
                 val sentAt = SystemClock.elapsedRealtime()
                 send(step.profile, step.key)
                 var waited = 0L
@@ -265,23 +273,30 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
             blinkRange++
             return
         }
-        val seen = HashSet<String>()
-        val list = ArrayList<Step>()
-        for (p in data.profiles.filter { it.n in from..to }) {
-            for (k in testKeys(p)) {
-                val sig = p.buttons[k] ?: continue
-                if (seen.add(sig.key)) list.add(Step(p, k))
-            }
-        }
-        steps = list
-        found = null
         notice = null
-        if (auto && !micOk) {
-            // no se envia nada hasta que la usuaria responda el permiso
-            startWhenMic = true
-            askMic.launch(Manifest.permission.RECORD_AUDIO)
-        } else {
-            runFrom(0)
+        found = null
+        scope.launch {
+            loading = true
+            var chosen = data.profiles.filter { it.n in from..to }
+            // en "todas" van primero las marcas mas vendidas
+            if (allBrands) chosen = Popular.order(ctx, chosen, "ac/") { testKeys(it) }
+            val seen = HashSet<String>()
+            val list = ArrayList<Step>()
+            for (p in chosen) {
+                for (k in testKeys(p, airState)) {
+                    val sig = p.buttons[k] ?: continue
+                    if (seen.add(sig.key)) list.add(Step(p, k))
+                }
+            }
+            steps = list
+            loading = false
+            if (auto && !micOk) {
+                // no se envia nada hasta que la usuaria responda el permiso
+                startWhenMic = true
+                askMic.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                runFrom(0)
+            }
         }
     }
 
@@ -311,6 +326,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
             try {
                 val d = Library.brand(ctx, b, dir = "ac/")
                 brand = d
+                allBrands = b.slug == "todas"
                 found = null
                 fromTxt = "1"
                 toTxt = d.profiles.size.toString()
@@ -400,6 +416,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                 checked = auto,
                 onCheckedChange = {
                     auto = it
+                    pauseTxt = if (it) "1200" else "2000"
                     if (it && !micOk) askMic.launch(Manifest.permission.RECORD_AUDIO)
                 }
             )
@@ -410,6 +427,12 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
         if (current != null) {
             Text("Código " + code4(current.n), fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text(current.model, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (acKind(current) != null) {
+                Text(
+                    "Reconocí el formato: al guardarlo tendrás todos los grados, modos y ventilador.",
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Text("Prueba los botones. El pitido solo dice que el aire recibió la señal: mira si hizo lo que dice el botón.")
             for (row in current.buttons.keys.toList().chunked(3)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -546,15 +569,12 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = pauseTxt,
-                        onValueChange = { pauseTxt = it.filter { c -> c.isDigit() }.take(5) },
-                        label = { Text("Pausa ms") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
-                    )
                 }
+                Text("¿Cómo está tu aire ahora? (así prueba la mitad de códigos)")
+                Choices(listOf("Apagado", "Encendido", "No sé"), airState, 3) { airState = it }
+                Text("Velocidad")
+                val speeds = listOf("1200", "2000", "3000")
+                Choices(listOf("Rápido", "Normal", "Lento"), speeds.indexOf(pauseTxt), 3) { pauseTxt = speeds[it] }
                 Button(
                     onClick = { startSearch() },
                     modifier = Modifier
@@ -562,7 +582,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                         .height(56.dp)
                 ) { Text("Iniciar búsqueda", fontSize = 18.sp) }
                 Text(
-                    "Apunta el celular al aire. Se prueba encender y apagar de cada código.",
+                    "Apunta el celular al aire.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -595,7 +615,21 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                         } else {
                             brand?.name ?: ""
                         }
-                        store.save(store.load() + SavedTv(System.currentTimeMillis(), saveName.trim(), brandName, toSave))
+                        // suma los botones de otros codigos de la marca que usan la misma senal de prueba
+                        val mine = testKeys(toSave).mapNotNull { toSave.buttons[it]?.key }.toSet()
+                        val merged = LinkedHashMap(toSave.buttons)
+                        val added = HashSet<String>()
+                        for (other in brand?.profiles ?: emptyList()) {
+                            if (other.buttons.values.none { it.key in mine }) continue
+                            for ((k, v) in other.buttons) {
+                                if (k !in merged) {
+                                    merged[k] = v
+                                    added.add(k)
+                                }
+                            }
+                        }
+                        val full = Profile(toSave.n, toSave.model, merged, toSave.filled + added)
+                        store.save(store.load() + SavedTv(System.currentTimeMillis(), saveName.trim(), brandName, full))
                         saving = false
                         onSaved()
                     }
@@ -624,8 +658,7 @@ fun AcRemoteScreen(ac: SavedTv, onBack: () -> Unit) {
     }
     BackHandler { onBack() }
 
-    fun press(key: String) {
-        val s = ac.profile.buttons[key] ?: return
+    fun fire(s: Signal, key: String) {
         val sentAt = SystemClock.elapsedRealtime()
         if (!IrEngine.send(ctx, s)) {
             msg = "No se pudo enviar: ¿el celular tiene emisor IR?"
@@ -640,6 +673,12 @@ fun AcRemoteScreen(ac: SavedTv, onBack: () -> Unit) {
         }
     }
 
+    fun press(key: String) {
+        ac.profile.buttons[key]?.let { fire(it, key) }
+    }
+
+    val kind = remember(ac.id) { acKind(ac.profile) }
+    var showOwn by remember { mutableStateOf(false) }
     val keys = ac.profile.buttons.keys.toList()
     val powerKeys = keys.filter { it == "Encender" || it == "Apagar" || it == "Encender/Apagar" }
     val tempKeys = keys.filter { it == "Temp +" || it == "Temp −" }.sortedBy { it != "Temp −" }
@@ -661,12 +700,20 @@ fun AcRemoteScreen(ac: SavedTv, onBack: () -> Unit) {
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AcKeys(powerKeys, 2, 72, ::press)
-            AcKeys(tempKeys, 2, 72, ::press)
-            AcKeys(others, 2, 60, ::press)
-            for ((mode, list) in degrees) {
-                Text(mode, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                AcKeys(list.sorted(), 4, 56, ::press) { it.substringAfter(' ') }
+            if (kind != null) {
+                AcPanel(ac.id, kind, ::fire)
+                TextButton(onClick = { showOwn = !showOwn }) {
+                    Text(if (showOwn) "Ocultar botones del código" else "Más botones del código")
+                }
+            }
+            if (kind == null || showOwn) {
+                AcKeys(powerKeys, 2, 72, ::press)
+                AcKeys(tempKeys, 2, 72, ::press)
+                AcKeys(others, 2, 60, ::press)
+                for ((mode, list) in degrees) {
+                    Text(mode, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    AcKeys(list.sorted(), 4, 56, ::press) { it.substringAfter(' ') }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Escuchar el pitido", modifier = Modifier.weight(1f))

@@ -53,6 +53,8 @@ sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
     data class Remote(val tvId: Long) : Screen
+    data object BoxSearch : Screen
+    data class BoxRemote(val boxId: Long) : Screen
     data object AcSearch : Screen
     data class AcRemote(val acId: Long) : Screen
 }
@@ -64,6 +66,8 @@ fun AppRoot() {
     var tvs by remember { mutableStateOf(store.load()) }
     val acStore = remember { TvStore(ctx, "acs") }
     var acs by remember { mutableStateOf(acStore.load()) }
+    val boxStore = remember { TvStore(ctx, "boxes") }
+    var boxes by remember { mutableStateOf(boxStore.load()) }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val hasIr = remember { IrEngine.hasEmitter(ctx) }
 
@@ -83,6 +87,13 @@ fun AppRoot() {
                         tvs = tvs.filter { it.id != tv.id }
                         store.save(tvs)
                     },
+                    boxes = boxes,
+                    onAddBox = { screen = Screen.BoxSearch },
+                    onOpenBox = { screen = Screen.BoxRemote(it.id) },
+                    onDeleteBox = { box ->
+                        boxes = boxes.filter { it.id != box.id }
+                        boxStore.save(boxes)
+                    },
                     acs = acs,
                     onAddAc = { screen = Screen.AcSearch },
                     onOpenAc = { screen = Screen.AcRemote(it.id) },
@@ -91,6 +102,35 @@ fun AppRoot() {
                         acStore.save(acs)
                     }
                 )
+
+                is Screen.BoxSearch -> SearchScreen(
+                    store = boxStore,
+                    hasIr = hasIr,
+                    onSaved = {
+                        boxes = boxStore.load()
+                        screen = Screen.Home
+                    },
+                    onBack = { screen = Screen.Home },
+                    device = "Caja TV",
+                    dir = "box/"
+                )
+
+                is Screen.BoxRemote -> {
+                    val box = boxes.firstOrNull { it.id == s.boxId }
+                    if (box == null) {
+                        LaunchedEffect(Unit) { screen = Screen.Home }
+                    } else {
+                        RemoteScreen(
+                            tv = box,
+                            onBack = { screen = Screen.Home },
+                            onUpdate = { updated ->
+                                boxes = boxes.map { if (it.id == updated.id) updated else it }
+                                boxStore.save(boxes)
+                            },
+                            dir = "box/"
+                        )
+                    }
+                }
 
                 is Screen.AcSearch -> AcSearchScreen(
                     store = acStore,
@@ -149,11 +189,16 @@ fun HomeScreen(
     onOpen: (SavedTv) -> Unit,
     onRename: (SavedTv, String) -> Unit,
     onDelete: (SavedTv) -> Unit,
+    boxes: List<SavedTv>,
+    onAddBox: () -> Unit,
+    onOpenBox: (SavedTv) -> Unit,
+    onDeleteBox: (SavedTv) -> Unit,
     acs: List<SavedTv>,
     onAddAc: () -> Unit,
     onOpenAc: (SavedTv) -> Unit,
     onDeleteAc: (SavedTv) -> Unit
 ) {
+    var deletingBox by remember { mutableStateOf<SavedTv?>(null) }
     var deletingAc by remember { mutableStateOf<SavedTv?>(null) }
     var renaming by remember { mutableStateOf<SavedTv?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -213,6 +258,26 @@ fun HomeScreen(
             }
         }
 
+        Button(onClick = onAddBox, modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)) {
+            Text("＋ Agregar caja TV", fontSize = 18.sp)
+        }
+        for (box in boxes) {
+            Card(modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenBox(box) }) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(box.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Caja TV · " + box.brand + " · código " + code4(box.profile.n),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { deletingBox = box }) { Text("Borrar") }
+                }
+            }
+        }
+
         Button(onClick = onAddAc, modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)) {
@@ -237,6 +302,21 @@ fun HomeScreen(
             "Desarrollado por TicsSolutions · +591-71357927",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    deletingBox?.let { box ->
+        AlertDialog(
+            onDismissRequest = { deletingBox = null },
+            title = { Text("Borrar caja TV") },
+            text = { Text("¿Borrar “" + box.name + "”?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteBox(box)
+                    deletingBox = null
+                }) { Text("Borrar") }
+            },
+            dismissButton = { TextButton(onClick = { deletingBox = null }) { Text("Cancelar") } }
         )
     }
 
@@ -294,7 +374,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
+fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit, dir: String = "") {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var showNumbers by remember { mutableStateOf(true) }
@@ -415,7 +495,7 @@ fun RemoteScreen(tv: SavedTv, onBack: () -> Unit, onUpdate: (SavedTv) -> Unit) {
                     busy = true
                     info = null
                     try {
-                        val done = Library.complete(ctx, tv)
+                        val done = Library.complete(ctx, tv, dir)
                         if (done == null) {
                             info = "No pude completar este TV (necesita internet y una marca de la lista)."
                         } else if (done.filled.size == p.filled.size && done.buttons.size == p.buttons.size) {

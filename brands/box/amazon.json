@@ -1,0 +1,1 @@
+{"brand":"Amazon","profiles":[{"n":1,"m":"Alexa Voice 2ndGen","b":{"power":["RC5",0,12],"vol_up":["RC5",0,16],"vol_dn":["RC5",0,17],"mute":["RC5",0,13]}},{"n":2,"m":"FireTV Stick 4K Max","b":{"power":["NEC",3,29],"mute":["NECext",32512,45390],"vol_up":["NEC",3,17],"vol_dn":["NEC",3,21]}}]}

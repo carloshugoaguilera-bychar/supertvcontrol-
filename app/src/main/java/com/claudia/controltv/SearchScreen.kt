@@ -69,7 +69,14 @@ class Candidate(val profile: Profile) {
 }
 
 @Composable
-fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: () -> Unit) {
+fun SearchScreen(
+    store: TvStore,
+    hasIr: Boolean,
+    onSaved: () -> Unit,
+    onBack: () -> Unit,
+    device: String = "TV",
+    dir: String = ""
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -81,7 +88,9 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
 
     var fromTxt by remember { mutableStateOf("1") }
     var toTxt by remember { mutableStateOf("") }
-    var delayTxt by remember { mutableStateOf("1500") }
+    var delayTxt by remember { mutableStateOf("1000") }
+    var allBrands by remember { mutableStateOf(false) }
+    var order by remember { mutableStateOf<List<Profile>>(emptyList()) }
     var directTxt by remember { mutableStateOf("") }
 
     var running by remember { mutableStateOf(false) }
@@ -109,7 +118,9 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
             error = null
             suggestions = emptyList()
             try {
-                val d = Library.brand(ctx, b)
+                val d = Library.brand(ctx, b, dir = dir)
+                allBrands = b.slug == "todas"
+                order = emptyList()
                 brand = d
                 candidates.clear()
                 selected = null
@@ -135,7 +146,7 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
             brand = null
             var single: Brand? = null
             try {
-                val found = Library.search(Library.index(ctx), query)
+                val found = Library.search(Library.index(ctx, dir = dir), query)
                 if (found.isEmpty()) {
                     error = "No encontré esa marca. Revisa cómo está escrita."
                 } else if (found.size == 1) {
@@ -157,12 +168,13 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
         selected = c
     }
 
-    fun startScan() {
+    /** resume = seguir despues del ultimo codigo probado. */
+    fun startScan(resume: Boolean = false) {
         val data = brand ?: return
         val total = data.profiles.size
         val from = (fromTxt.toIntOrNull() ?: 1).coerceIn(1, total)
         val to = (toTxt.toIntOrNull() ?: total).coerceIn(from, total)
-        val pause = (delayTxt.toLongOrNull() ?: 1500L).coerceIn(300L, 10000L)
+        val pause = (delayTxt.toLongOrNull() ?: 1000L).coerceIn(300L, 10000L)
         job?.cancel()
         finished = false
         paused = false
@@ -173,7 +185,14 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
             // los encendidos que ya respondieron (candidatos) no se vuelven a probar
             val sent = HashSet<String>()
             for (c in candidates) c.profile.buttons["power"]?.let { sent.add(it.key) }
-            val list = data.profiles.filter { it.n in from..to }
+            var list = data.profiles.filter { it.n in from..to }
+            // en "todas" van primero las marcas mas vendidas
+            if (allBrands) {
+                if (!resume || order.isEmpty()) {
+                    order = Popular.order(ctx, list, dir) { listOf("power") }
+                }
+                list = order
+            }
             var done = 0
             for (p in list) {
                 done++
@@ -284,19 +303,24 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
                 onKeepSearching = {
                     val total = data?.profiles?.size ?: 0
                     selected = null
-                    if (sel.profile.n < total) {
+                    if (allBrands) {
+                        // los ya probados que respondieron se saltan solos
+                        val at = order.indexOfFirst { it.n == sel.profile.n }
+                        if (at >= 0) order = order.drop(at + 1)
+                        if (order.isNotEmpty()) startScan(resume = true)
+                    } else if (sel.profile.n < total) {
                         fromTxt = (sel.profile.n + 1).toString()
                         startScan()
                     }
                 },
                 onSave = {
-                    saveName = "TV " + brandLabelOf(sel)
+                    saveName = "$device " + brandLabelOf(sel)
                     saving = sel
                 }
             )
         } else {
             Row { TextButton(onClick = onBack) { Text("← Volver") } }
-            Text("Agregar TV", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Agregar $device", fontSize = 26.sp, fontWeight = FontWeight.Bold)
 
             if (!hasIr) {
                 Text(
@@ -308,7 +332,7 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                label = { Text("Marca de tu TV (ej. LG, Samsung)") },
+                label = { Text(if (dir == "box/") "Marca de tu caja (ej. Xiaomi)" else "Marca de tu TV (ej. LG, Samsung)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -443,13 +467,13 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
                             .height(56.dp)
                     ) { Text("Iniciar prueba", fontSize = 18.sp) }
                     Text(
-                        "Apunta el celular al TV (con el TV encendido). La app envía “encender/apagar” " +
-                            "código por código; cuando el TV responda, toca “¡Responde!”.",
+                        "Apunta el celular al equipo (encendido). La app envía “encender/apagar” " +
+                            "código por código; cuando responda, toca “¡Responde!”.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (finished) {
                         Text(
-                            "Terminó el rango. Si ninguno respondió, prueba otro rango o acerca más el celular al TV.",
+                            "Terminó el rango. Si ninguno respondió, prueba otro rango o acerca más el celular.",
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -543,13 +567,13 @@ fun SearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: ()
                     value = saveName,
                     onValueChange = { saveName = it },
                     singleLine = true,
-                    label = { Text("Nombre (ej. TV sala)") }
+                    label = { Text("Nombre (ej. $device sala)") }
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     val brandName = brandLabelOf(c)
-                    val name = saveName.trim().ifBlank { "TV " + brandName }
+                    val name = saveName.trim().ifBlank { "$device " + brandName }
                     store.save(store.load() + SavedTv(System.currentTimeMillis(), name, brandName, c.profile))
                     saving = null
                     onSaved()
@@ -584,7 +608,7 @@ fun VerifyPanel(
             fontWeight = FontWeight.Bold
         )
         Text(brandName + " · " + c.profile.model, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Toca cada botón y marca si el TV respondió.")
+        Text("Toca cada botón y marca si respondió.")
 
         for (row in keys.chunked(3)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
