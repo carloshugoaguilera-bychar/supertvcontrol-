@@ -383,19 +383,17 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
         if (running) stopSearch() else if (found != null) found = null else onBack()
     }
 
+    Column(modifier = Modifier.fillMaxSize()) {
+    ScreenHeader("Agregar aire") {
+        if (running) stopSearch() else if (found != null) found = null else onBack()
+    }
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row {
-            TextButton(onClick = {
-                if (running) stopSearch() else if (found != null) found = null else onBack()
-            }) { Text("← Volver") }
-        }
-        Text("Agregar aire", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         if (!hasIr) Text("Este celular no tiene emisor IR: no se enviarán señales.")
 
         Row(
@@ -524,6 +522,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
             }
             TextButton(onClick = { stopSearch() }) { Text("Detener la búsqueda") }
         } else {
+            if (brand == null) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -533,7 +532,13 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                     .fillMaxWidth()
                     .blink(blinkQuery)
             )
-            Button(onClick = { searchBrand() }, enabled = !loading, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { searchBrand() },
+                enabled = !loading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
                 Text(if (loading) "Descargando…" else "Buscar marca")
             }
             OutlinedButton(
@@ -546,12 +551,20 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
                     Text(b.name + " (" + b.count + " códigos)")
                 }
             }
+            }
             brand?.let { d ->
-                Text(
-                    d.name + ": " + d.profiles.size + " códigos",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        d.name + ": " + d.profiles.size + " códigos",
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    )
+                    TextButton(onClick = {
+                        brand = null
+                        notice = null
+                    }) { Text("Cambiar") }
+                }
                 Row(modifier = Modifier.blink(blinkRange), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = fromTxt,
@@ -588,6 +601,7 @@ fun AcSearchScreen(store: TvStore, hasIr: Boolean, onSaved: () -> Unit, onBack: 
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
     }
 
     val toSave = found

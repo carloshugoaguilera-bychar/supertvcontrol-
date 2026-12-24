@@ -16,6 +16,8 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs, cajas de TV y aire
 - Firma fija `app/debug.keystore` y versionCode = numero de compilacion, para actualizar sin desinstalar.
 - APK solo en Releases (tag `apk-latest`), sin upload-artifact.
 - Guardados en SharedPreferences: `tvs`, `acs`, `boxes` y `acstate` (grados/modo).
+- Inicio por secciones (TV, Caja TV, Aire); renombrar/borrar en el menu de cada equipo. Piezas comunes en `Layout.kt`.
+- En las busquedas, con la marca elegida el buscador se oculta y queda "Cambiar".
 - "Todas las marcas" prueba primero las mas vendidas (`Popular`); los numeros no cambian.
 
 ## Bugs resueltos

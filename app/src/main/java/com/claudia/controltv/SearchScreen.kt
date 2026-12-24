@@ -111,6 +111,10 @@ fun SearchScreen(
     var mAddr by remember { mutableStateOf("") }
     val mCmds = remember { mutableStateMapOf<String, String>() }
     var saveName by remember { mutableStateOf("") }
+    var blinkQuery by remember { mutableStateOf(0) }
+    var blinkDirect by remember { mutableStateOf(0) }
+    var blinkAddr by remember { mutableStateOf(0) }
+    var blinkPower by remember { mutableStateOf(0) }
 
     fun openBrand(b: Brand) {
         scope.launch {
@@ -149,6 +153,7 @@ fun SearchScreen(
                 val found = Library.search(Library.index(ctx, dir = dir), query)
                 if (found.isEmpty()) {
                     error = "No encontré esa marca. Revisa cómo está escrita."
+                    blinkQuery++
                 } else if (found.size == 1) {
                     single = found[0]
                 } else {
@@ -228,6 +233,7 @@ fun SearchScreen(
         val p = data.profiles.firstOrNull { it.n == n }
         if (p == null) {
             error = "Esa marca tiene códigos del 0001 al " + code4(data.profiles.size)
+            blinkDirect++
             return
         }
         error = null
@@ -241,6 +247,7 @@ fun SearchScreen(
         val a = hex(mAddr)
         if (a == null) {
             error = "Escribe la dirección en hexadecimal (ej. 04)"
+            blinkAddr++
             return
         }
         val buttons = LinkedHashMap<String, Signal>()
@@ -251,6 +258,7 @@ fun SearchScreen(
         val power = buttons["power"]
         if (power == null) {
             error = "Falta el comando de encendido"
+            blinkPower++
             return
         }
         error = null
@@ -278,11 +286,15 @@ fun SearchScreen(
     }
 
     val sel = selected
+    Column(modifier = Modifier.fillMaxSize()) {
+    ScreenHeader(if (sel != null) "Probar botones" else "Agregar $device") {
+        if (selected != null) selected = null else onBack()
+    }
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (sel != null) {
@@ -295,7 +307,6 @@ fun SearchScreen(
                 c = sel,
                 brandName = brandLabelOf(sel),
                 variantCount = variants.size,
-                onBackToList = { selected = null },
                 onVariant = {
                     val next = variants.firstOrNull { it.n > sel.profile.n } ?: variants.firstOrNull()
                     if (next != null) openCandidate(next)
@@ -319,29 +330,32 @@ fun SearchScreen(
                 }
             )
         } else {
-            Row { TextButton(onClick = onBack) { Text("← Volver") } }
-            Text("Agregar $device", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-
             if (!hasIr) {
                 Text(
                     "Este celular no tiene emisor IR: puedes buscar códigos, pero no se enviarán señales.",
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
+            // con la marca elegida se guarda el buscador para dejar sitio a la prueba
+            if (brand == null) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(if (dir == "box/") "Marca de tu caja (ej. Xiaomi)" else "Marca de tu TV (ej. LG, Samsung)") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .blink(blinkQuery),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { searchBrand() })
             )
             Button(
                 onClick = { searchBrand() },
                 enabled = !loading && query.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
             ) { Text("Buscar marca") }
             OutlinedButton(
                 onClick = { openBrand(Brand("Todas las marcas", "todas", 0)) },
@@ -374,7 +388,9 @@ fun SearchScreen(
                             onValueChange = { mAddr = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8) },
                             label = { Text("Dirección (ej. 04)") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .blink(blinkAddr)
                         )
                         for ((key, label) in MANUAL_KEYS) {
                             OutlinedTextField(
@@ -384,7 +400,9 @@ fun SearchScreen(
                                 },
                                 label = { Text("Comando " + label + " (ej. 08)") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .blink(if (key == "power") blinkPower else 0)
                             )
                         }
                         Button(onClick = { manualTest() }, modifier = Modifier.fillMaxWidth()) {
@@ -394,13 +412,15 @@ fun SearchScreen(
                 }
             }
 
+            }
+
             if (loading) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                     Text("Descargando…")
                 }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
             for (b in suggestions) {
                 OutlinedButton(onClick = { openBrand(b) }, modifier = Modifier.fillMaxWidth()) {
@@ -410,12 +430,20 @@ fun SearchScreen(
 
             brand?.let { d ->
                 val total = d.profiles.size
-                HorizontalDivider()
-                Text(
-                    d.name + ": " + total + " códigos (0001 al " + code4(total) + ")",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        d.name + ": " + total + " códigos (0001 al " + code4(total) + ")",
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    )
+                    if (!running) {
+                        TextButton(onClick = {
+                            brand = null
+                            error = null
+                        }) { Text("Cambiar") }
+                    }
+                }
 
                 Text("¿Ya sabes tu código?")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +453,9 @@ fun SearchScreen(
                         label = { Text("Número") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .blink(blinkDirect)
                     )
                     Button(onClick = { direct() }, enabled = directTxt.isNotBlank()) { Text("Probar") }
                 }
@@ -451,10 +481,12 @@ fun SearchScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Row {
                         OutlinedTextField(
                             value = delayTxt,
                             onValueChange = { delayTxt = it.filter { ch -> ch.isDigit() }.take(5) },
-                            label = { Text("Pausa (ms)") },
+                            label = { Text("Pausa entre códigos (milisegundos)") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
@@ -557,6 +589,7 @@ fun SearchScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    }
 
     saving?.let { c ->
         AlertDialog(
@@ -590,7 +623,6 @@ fun VerifyPanel(
     c: Candidate,
     brandName: String,
     variantCount: Int,
-    onBackToList: () -> Unit,
     onVariant: () -> Unit,
     onKeepSearching: () -> Unit,
     onSave: () -> Unit
@@ -601,7 +633,6 @@ fun VerifyPanel(
     val keys = KEY_ORDER.filter { c.profile.buttons.containsKey(it) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row { TextButton(onClick = onBackToList) { Text("← Volver") } }
         Text(
             if (c.profile.n == 0) "Código manual" else "Código " + code4(c.profile.n),
             fontSize = 30.sp,

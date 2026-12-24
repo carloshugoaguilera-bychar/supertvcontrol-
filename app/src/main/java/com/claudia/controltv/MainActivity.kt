@@ -5,7 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -209,7 +208,7 @@ fun HomeScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("Control Universal", fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
@@ -217,89 +216,58 @@ fun HomeScreen(
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Text(
                     "Este celular no tiene emisor infrarrojo (IR). Puedes buscar y guardar códigos, " +
-                        "pero no se enviarán señales al TV.",
-                    modifier = Modifier.padding(14.dp),
+                        "pero no se enviarán señales.",
+                    modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
         }
 
-        Button(onClick = onAdd, modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)) {
-            Text("＋ Agregar TV", fontSize = 18.sp)
-        }
-
-        if (tvs.isEmpty()) {
+        if (tvs.isEmpty() && boxes.isEmpty() && acs.isEmpty()) {
             Text(
-                "Todavía no hay TVs guardados. Toca “Agregar TV”, escribe la marca y prueba códigos hasta que tu TV responda.",
+                "Agrega tu primer equipo: toca “Agregar”, escribe la marca y prueba códigos hasta que responda.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
+        SectionHeader("TV", "Agregar TV", onAdd)
         for (tv in tvs) {
-            Card(modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpen(tv) }) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(tv.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        tv.brand + " · código " + code4(tv.profile.n),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row {
-                        TextButton(onClick = {
-                            renameText = tv.name
-                            renaming = tv
-                        }) { Text("Renombrar") }
-                        TextButton(onClick = { deleting = tv }) { Text("Borrar") }
-                    }
+            DeviceRow(
+                title = tv.name,
+                subtitle = tv.brand + " · código " + code4(tv.profile.n),
+                onOpen = { onOpen(tv) },
+                onDelete = { deleting = tv },
+                onRename = {
+                    renameText = tv.name
+                    renaming = tv
                 }
-            }
+            )
         }
 
-        Button(onClick = onAddBox, modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)) {
-            Text("＋ Agregar caja TV", fontSize = 18.sp)
-        }
+        SectionHeader("Caja TV", "Agregar caja", onAddBox)
         for (box in boxes) {
-            Card(modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenBox(box) }) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(box.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Caja TV · " + box.brand + " · código " + code4(box.profile.n),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TextButton(onClick = { deletingBox = box }) { Text("Borrar") }
-                }
-            }
+            DeviceRow(
+                title = box.name,
+                subtitle = box.brand + " · código " + code4(box.profile.n),
+                onOpen = { onOpenBox(box) },
+                onDelete = { deletingBox = box }
+            )
         }
 
-        Button(onClick = onAddAc, modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)) {
-            Text("＋ Agregar aire", fontSize = 18.sp)
-        }
+        SectionHeader("Aire", "Agregar aire", onAddAc)
         for (ac in acs) {
-            Card(modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onOpenAc(ac) }) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(ac.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Aire · " + ac.brand + " · código " + code4(ac.profile.n),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    TextButton(onClick = { deletingAc = ac }) { Text("Borrar") }
-                }
-            }
+            DeviceRow(
+                title = ac.name,
+                subtitle = ac.brand + " · código " + code4(ac.profile.n),
+                onOpen = { onOpenAc(ac) },
+                onDelete = { deletingAc = ac }
+            )
         }
 
+        Spacer(Modifier.height(24.dp))
         Text(
             "Desarrollado por TicsSolutions · +591-71357927",
+            modifier = Modifier.align(Alignment.CenterHorizontally),
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
