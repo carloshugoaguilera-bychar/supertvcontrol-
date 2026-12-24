@@ -55,6 +55,8 @@ sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
     data class Remote(val tvId: Long) : Screen
+    data object AcSearch : Screen
+    data class AcRemote(val acId: Long) : Screen
 }
 
 @Composable
@@ -62,6 +64,8 @@ fun AppRoot() {
     val ctx = LocalContext.current
     val store = remember { TvStore(ctx) }
     var tvs by remember { mutableStateOf(store.load()) }
+    val acStore = remember { TvStore(ctx, "acs") }
+    var acs by remember { mutableStateOf(acStore.load()) }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val hasIr = remember { IrEngine.hasEmitter(ctx) }
 
@@ -80,8 +84,34 @@ fun AppRoot() {
                     onDelete = { tv ->
                         tvs = tvs.filter { it.id != tv.id }
                         store.save(tvs)
+                    },
+                    acs = acs,
+                    onAddAc = { screen = Screen.AcSearch },
+                    onOpenAc = { screen = Screen.AcRemote(it.id) },
+                    onDeleteAc = { ac ->
+                        acs = acs.filter { it.id != ac.id }
+                        acStore.save(acs)
                     }
                 )
+
+                is Screen.AcSearch -> AcSearchScreen(
+                    store = acStore,
+                    hasIr = hasIr,
+                    onSaved = {
+                        acs = acStore.load()
+                        screen = Screen.Home
+                    },
+                    onBack = { screen = Screen.Home }
+                )
+
+                is Screen.AcRemote -> {
+                    val ac = acs.firstOrNull { it.id == s.acId }
+                    if (ac == null) {
+                        LaunchedEffect(Unit) { screen = Screen.Home }
+                    } else {
+                        AcRemoteScreen(ac = ac, onBack = { screen = Screen.Home })
+                    }
+                }
 
                 is Screen.Search -> SearchScreen(
                     store = store,
@@ -120,8 +150,13 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onOpen: (SavedTv) -> Unit,
     onRename: (SavedTv, String) -> Unit,
-    onDelete: (SavedTv) -> Unit
+    onDelete: (SavedTv) -> Unit,
+    acs: List<SavedTv>,
+    onAddAc: () -> Unit,
+    onOpenAc: (SavedTv) -> Unit,
+    onDeleteAc: (SavedTv) -> Unit
 ) {
+    var deletingAc by remember { mutableStateOf<SavedTv?>(null) }
     var renaming by remember { mutableStateOf<SavedTv?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<SavedTv?>(null) }
@@ -179,6 +214,47 @@ fun HomeScreen(
                 }
             }
         }
+
+        Button(onClick = onAddAc, modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)) {
+            Text("＋ Agregar aire", fontSize = 18.sp)
+        }
+        for (ac in acs) {
+            Card(modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onOpenAc(ac) }) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(ac.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Aire · " + ac.brand + " · código " + code4(ac.profile.n),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { deletingAc = ac }) { Text("Borrar") }
+                }
+            }
+        }
+
+        Text(
+            "Desarrollado por TicsSolutions · +591-71357927",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    deletingAc?.let { ac ->
+        AlertDialog(
+            onDismissRequest = { deletingAc = null },
+            title = { Text("Borrar aire") },
+            text = { Text("¿Borrar “" + ac.name + "”?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteAc(ac)
+                    deletingAc = null
+                }) { Text("Borrar") }
+            },
+            dismissButton = { TextButton(onClick = { deletingAc = null }) { Text("Cancelar") } }
+        )
     }
 
     renaming?.let { tv ->

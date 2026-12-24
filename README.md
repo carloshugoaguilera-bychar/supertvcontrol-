@@ -16,11 +16,20 @@ Si tu marca no está, usa **“No está mi marca: probar con todas las marcas”
 
 El **número de código** identifica un perfil completo de una marca (todos sus botones). Los más comunes van primero.
 
+## Aire acondicionado
+
+**Agregar aire**: elige la marca (o “todas las marcas”) y la app prueba encender y apagar código por código.
+
+- **Automático:** escucha el pitido con el micrófono, repite el código para confirmarlo y se detiene. El audio no se graba.
+- **Manual:** miras el aire y tocas **¡Responde!**.
+
+Se puede cambiar de modo a mitad de la búsqueda. Los códigos salen de la carpeta `ACs` de Flipper-IRDB (`brands/ac/`, generados con `tools/build_ac.py`).
+
 ## Pasos para tenerla en el celular (sin instalar nada en la computadora)
 
 1. Crea un repositorio **público** en GitHub y sube todos los archivos de esta carpeta (respetando las rutas).
 2. En GitHub, pestaña **Actions** → **Generar códigos por marca** → **Run workflow**. Crea la carpeta `brands/`.
-3. En **Actions** → **Compilar APK** → **Run workflow**. Al terminar, descarga `ControlTV-APK` y dentro está `app-debug.apk`.
+3. En **Actions** → **Compilar APK** → **Run workflow**. Al terminar, descarga `ControlTV.apk` desde **Releases**.
 4. Instala el APK en el celular (permite “instalar apps desconocidas”).
 
 La app toma sola la dirección de descarga de tu repositorio (usuario/repo), no hay que editar nada.

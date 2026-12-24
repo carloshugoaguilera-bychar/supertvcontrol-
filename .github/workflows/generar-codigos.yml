@@ -17,15 +17,19 @@ jobs:
       - name: Descargar este repositorio
         uses: actions/checkout@v4
 
-      - name: Descargar la base de códigos IR (solo TVs)
+      - name: Descargar la base de códigos IR (TVs y aires)
         uses: actions/checkout@v4
         with:
           repository: Lucaslhm/Flipper-IRDB
           path: irdb
-          sparse-checkout: TVs
+          sparse-checkout: |
+            TVs
+            ACs
 
       - name: Convertir a JSON por marca
-        run: python3 -I tools/build_brands.py irdb/TVs brands
+        run: |
+          python3 -I tools/build_brands.py irdb/TVs brands
+          python3 -I tools/build_ac.py irdb/ACs brands/ac
 
       - name: Guardar en el repositorio
         run: |

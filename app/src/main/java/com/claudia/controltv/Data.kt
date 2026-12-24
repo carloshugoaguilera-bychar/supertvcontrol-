@@ -111,8 +111,9 @@ class SavedTv(val id: Long, val name: String, val brand: String, val profile: Pr
     }
 }
 
-class TvStore(ctx: Context) {
-    private val sp = ctx.getSharedPreferences("tvs", Context.MODE_PRIVATE)
+/** file = "tvs" para televisores, "acs" para aires. */
+class TvStore(ctx: Context, file: String = "tvs") {
+    private val sp = ctx.getSharedPreferences(file, Context.MODE_PRIVATE)
 
     fun load(): List<SavedTv> {
         return try {
@@ -138,6 +139,7 @@ object Library {
         val dir = File(ctx.filesDir, "brands2")
         dir.mkdirs()
         val cache = File(dir, fileName)
+        cache.parentFile?.mkdirs()
         val fresh = !force && cache.exists() && System.currentTimeMillis() - cache.lastModified() < MAX_AGE_MS
         if (fresh) {
             cache.readText()
@@ -156,16 +158,17 @@ object Library {
         }
     }
 
-    suspend fun index(ctx: Context, force: Boolean = false): List<Brand> {
-        val arr = JSONArray(fetch(ctx, "index.json", force))
+    /** dir = "" para TVs, "ac/" para aires. */
+    suspend fun index(ctx: Context, force: Boolean = false, dir: String = ""): List<Brand> {
+        val arr = JSONArray(fetch(ctx, dir + "index.json", force))
         return List(arr.length()) {
             val o = arr.getJSONObject(it)
             Brand(o.getString("n"), o.getString("s"), o.getInt("c"))
         }
     }
 
-    suspend fun brand(ctx: Context, b: Brand, force: Boolean = false): BrandData {
-        val o = JSONObject(fetch(ctx, b.slug + ".json", force))
+    suspend fun brand(ctx: Context, b: Brand, force: Boolean = false, dir: String = ""): BrandData {
+        val o = JSONObject(fetch(ctx, dir + b.slug + ".json", force))
         val arr = o.getJSONArray("profiles")
         val list = List(arr.length()) { Profile.fromJson(arr.getJSONObject(it)) }
         return BrandData(o.optString("brand", b.name), list)

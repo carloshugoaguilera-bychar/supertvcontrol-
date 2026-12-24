@@ -149,7 +149,8 @@ fun IrKey(
             text = label,
             color = if (enabled) content else content.copy(alpha = 0.4f),
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp
+            fontSize = 16.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
