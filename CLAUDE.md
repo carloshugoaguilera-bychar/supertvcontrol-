@@ -20,7 +20,7 @@ App Android (Kotlin + Compose) de control remoto por IR: TVs y aires. Repo sin A
 - El TV del usuario (BGH) traia pocos botones -> "Buscar comando de un boton".
 
 ## Pendiente
-- Cajas de TV. Importar senales capturadas. Logo nuevo (control universal).
+- Cajas de TV. Importar senales capturadas. 
 - Probar en celular real la escucha del pitido.
 - Por confirmar: los botones envian al tocar, tambien al deslizar la pantalla (`IrKey` usa onPress).
 
